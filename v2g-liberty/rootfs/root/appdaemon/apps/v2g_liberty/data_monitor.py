@@ -64,6 +64,7 @@ class DataMonitor:
     CHARGE_MODE_TO_APP_STATE = {
         "Max boost now": "charge",
         "Max discharge now": "discharge",
+        "NoM": "discharge",
         "Stop": "pause",
         "Automatic": "automatic",
     }

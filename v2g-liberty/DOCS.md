@@ -9,6 +9,53 @@ Existing users can import settings and history using **Backup import mode** in t
 Configuration tab. Follow the [migration guide](https://github.com/johannesdeboer/addon-v2g-liberty/blob/lahems2-backup-import/v2g-liberty/MIGRATION.md)
 before starting the fork for the first time.
 
+## NoM (zero on the grid meter)
+
+### Install the test build
+
+1. Select **Pause** in your current V2G Liberty dashboard, then stop the app
+   and temporarily turn off **Start on boot**. Create a local partial Home
+   Assistant backup containing only that app.
+2. In the Home Assistant app store, add
+   `https://github.com/johannesdeboer/addon-v2g-liberty#feature/nom-grid-import`
+   as a separate repository. Install version **0.9.0-lahems.4** from it.
+3. Use **Backup import mode** on the test installation to select the local
+   backup from the stable fork **0.9.0-lahems.3** or official **0.9.0**.
+   The importer copies the settings and V2G Liberty history into the test
+   installation's data directory. Disable the import mode and restart the
+   test app. Restart Home Assistant to load the updated dashboard and buttons.
+
+Run one copy at a time. Both installs provide the same dashboard and control
+the same charger. To roll back, select **Pause**, stop the test app, turn off
+its **Start on boot**, then start your stable app and restart Home Assistant
+to reload its dashboard.
+
+### Configure and test
+
+NoM uses the connected vehicle to reduce live grid import. Set **NoM grid power
+sensor** in the add-on's **Configuration** tab to a frequently updated whole-home
+net power sensor in W or kW. The sensor must measure at the grid connection and
+include the charger. When its value is negative during import, turn off **Grid import
+is positive**. With the entity left blank, NoM uses the import and export power sensors
+in V2G Liberty's grid connection settings. They all need to report regularly, including
+when their power is zero. Save and restart the add-on after changing its configuration.
+
+Select **NoM** next to **Auto**, **Charge**, **Discharge** and **Pause**. The status
+under the buttons shows the requested power or what NoM is waiting for. It checks the
+meter every five seconds, leaves a 150 W import margin and increases discharge in
+steps after it observes the previous request. Loads and solar output can change
+between readings, so brief import or export is possible.
+
+This test version discharges only and honours the charger's power limits and the
+vehicle's configured minimum SoC. It requests 0 W if the meter readings are missing
+or more than 30 seconds old. NoM replaces the FlexMeasures schedule while selected.
+Choose **Auto** to resume scheduled charging and departure targets.
+
+For a first test, verify that the meter sign matches the configuration using a
+household load. With the EV connected and above its minimum SoC, select **NoM** and
+compare live grid power with measured charger power. Remove the load and check
+that discharge falls. Switch back to **Auto** and check that scheduling resumes.
+
 The V2G Liberty add-on delivers full automatic and optimised control over bidirectional charging
 of your electric vehicle (EV). Bidirectional charging is also known as Vehicle to Grid (V2G).
 

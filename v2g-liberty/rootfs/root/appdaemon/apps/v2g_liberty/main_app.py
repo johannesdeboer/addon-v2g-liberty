@@ -13,12 +13,15 @@ from .notifier_util import Notifier
 from .event_bus import EventBus
 from .v2g_globals import time_round, he, get_local_now, parse_to_int
 from . import constants as c
+from .chargers.base_bidirectional_evse import BidirectionalEVSE
+from .grid_connection.net_import import MODE as NOM_MODE, POLL_SECONDS, NetImport
 from .log_wrapper import get_class_method_logger
 from .timer_utils import (
     TIMER_PENDING,
     cancel_timer_silent,
     set_at_timer,
     set_oneshot_timer,
+    set_recurring_timer,
 )
 
 
@@ -128,6 +131,10 @@ class V2Gliberty:
         self.event_bus = event_bus
         self.__log = get_class_method_logger(module_name="main_app")
         self._ev_schedule_export_lock = asyncio.Lock()
+        self._nom = NetImport(hass)
+        self._nom_timer = None
+        self._nom_lock = asyncio.Lock()
+        self._charge_power_lock = asyncio.Lock()
 
     async def initialize(self):
         self.__log("Initializing V2Gliberty")
@@ -291,6 +298,13 @@ class V2Gliberty:
             delay=self.call_next_action_at_least_every,
         )
 
+        charge_mode = await self.hass.get_state(
+            "input_select.charge_mode", attribute="state"
+        )
+        if charge_mode == NOM_MODE:
+            await self.__start_nom()
+            return
+
         if not await self.evse_client_app.is_car_connected():
             self.__log("No car connected (or error), abort.")
             return
@@ -299,9 +313,6 @@ class V2Gliberty:
             self.__log("evse_client_app.try_get_new_soc_in_process, abort.")
             return
 
-        charge_mode = await self.hass.get_state(
-            "input_select.charge_mode", attribute="state"
-        )
         self.__log(f"Setting next action based on charge_mode '{charge_mode}'.")
 
         if self.unknown_car_ev_id and charge_mode not in [
@@ -794,7 +805,7 @@ class V2Gliberty:
 
         # Setting charge_mode set to automatic (was Max boost Now) as car is disconnected.
         charge_mode = await self.hass.get_state("input_select.charge_mode", None)
-        if charge_mode == "Max boost now" or charge_mode == "Max discharge now":
+        if charge_mode in ("Max boost now", "Max discharge now", NOM_MODE):
             await self.__set_charge_mode_in_ui("Automatic")
             await self.notifier.notify_user(
                 message=f"Charge mode set from '{charge_mode}' to 'Automatic' as car is disconnected.",
@@ -1414,6 +1425,15 @@ class V2Gliberty:
         old_state = old.get("state", None)
         self.__log(f"Charge mode has changed from '{old_state}' to '{new_state}'")
 
+        if old_state == NOM_MODE and new_state != NOM_MODE:
+            async with self._nom_lock:
+                if await self.hass.get_state("input_select.charge_mode") != NOM_MODE:
+                    await cancel_timer_silent(self.hass, self._nom_timer)
+                    self._nom_timer = None
+                    await self.__set_charge_power(
+                        {"charge_power": 0, "source": "NoM exit"}
+                    )
+
         await self.__clear_all_soc_chart_lines()
 
         if old_state == "Automatic":
@@ -1912,6 +1932,82 @@ class V2Gliberty:
             records=expected_soc_based_on_scheduled_charges,
         )
 
+    async def __start_nom(self):
+        async with self._nom_lock:
+            if self._nom_timer is not None:
+                return
+            if await self.hass.get_state("input_select.charge_mode") != NOM_MODE:
+                return
+            self._nom.target_w = self._nom.requested_at = self._nom.status = None
+            self._nom_timer = await set_recurring_timer(
+                self.hass, None, self.__nom_tick, "now", POLL_SECONDS
+            )
+
+    async def __nom_tick(self, kwargs):
+        if self._nom_lock.locked():
+            return
+        async with self._nom_lock:
+            if self._nom_timer is None:
+                return
+            if await self.hass.get_state("input_select.charge_mode") != NOM_MODE:
+                return
+
+            now = get_local_now()
+            target = 0
+            actual_power = None
+            status = "Waiting for a connected bidirectional charger"
+            try:
+                if isinstance(self.evse_client_app, BidirectionalEVSE):
+                    if self.evse_client_app.try_get_new_soc_in_process:
+                        # The charger owns the setpoint during its SoC probe.
+                        return
+                    if await self.evse_client_app.is_car_connected():
+                        actual_power = await self.hass.get_state(
+                            "sensor.charger_real_charging_power"
+                        )
+                        soc = self.electric_vehicle.soc
+                        status = "Waiting for a known vehicle above its minimum SoC"
+                        if (
+                            not self.unknown_car_ev_id
+                            and isinstance(soc, (int, float))
+                            and c.CAR_MIN_SOC_IN_PERCENT + 1 < soc <= 100
+                        ):
+                            meter = await self._nom.meter(now)
+                            if meter is None:
+                                status = "Waiting for a fresh grid power reading"
+                            elif not self._nom.has_power_reading(actual_power):
+                                status = "Waiting for measured charger power"
+                            elif self._nom.target_w is not None:
+                                target = self._nom.target(
+                                    meter, actual_power, c.CHARGER_MAX_DISCHARGE_POWER
+                                )
+                                status = (
+                                    f"Discharge requested: {-target} W"
+                                    if target < 0 else "Monitoring net import"
+                                )
+                            else:
+                                status = "Initialising at 0 W"
+            except Exception:
+                self.__log("Could not read NoM inputs.", level="WARNING")
+                status = "Waiting for grid and charger readings"
+
+            if target != self._nom.target_w or (
+                target == 0 and self._nom.needs_stop_retry(actual_power, now)
+            ):
+                requested_at = get_local_now()
+                if await self.__set_charge_power(
+                    {"charge_power": target, "source": NOM_MODE}
+                ):
+                    self._nom.target_w = target
+                    self._nom.requested_at = requested_at
+            if status != self._nom.status:
+                await self.hass.set_state(
+                    "sensor.v2g_liberty_nom_status",
+                    state=status,
+                    attributes={"friendly_name": "V2G Liberty NoM status"},
+                )
+                self._nom.status = status
+
     async def __set_charge_power(self, kwargs: dict):
         """Wrapper function for start_charge_with_power on the modbus_evse module.
         Also writes to the current_scheduled_charging_power sensor.
@@ -1928,17 +2024,23 @@ class V2Gliberty:
             self.__log("invalid charge_power: None", level="WARNING")
             return
         source = kwargs.get("source", "unknown source")
-        self.__log(f"Charger power {charge_power_in_watt}W requested by {source}.")
-
-        await self.evse_client_app.start_charge_with_power(
-            charge_power=charge_power_in_watt,
-            source=source,
-        )
-        # For monitoring
-        await self.hass.set_state(
-            "sensor.current_scheduled_charging_power",
-            state=charge_power,
-        )
+        async with self._charge_power_lock:
+            mode = await self.hass.get_state("input_select.charge_mode")
+            if (source == NOM_MODE) != (mode == NOM_MODE):
+                return False
+            if source.startswith("schedule@") and mode != "Automatic":
+                return False
+            self.__log(f"Charger power {charge_power_in_watt}W requested by {source}.")
+            await self.evse_client_app.start_charge_with_power(
+                charge_power=charge_power_in_watt,
+                source=source,
+            )
+            # For monitoring
+            await self.hass.set_state(
+                "sensor.current_scheduled_charging_power",
+                state=charge_power,
+            )
+            return True
 
     async def __start_max_discharge_now(self):
         await self.__set_charge_power(

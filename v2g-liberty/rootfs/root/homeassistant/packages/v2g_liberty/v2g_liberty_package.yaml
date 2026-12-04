@@ -74,6 +74,7 @@ input_select:
       - Automatic
       - Max boost now
       - Max discharge now
+      - NoM
       - Stop
     # "Stop" used to be "Off" but this triggers HA to see it as False..
     icon: mdi:battery-charging-medium
@@ -116,7 +117,7 @@ input_boolean:
   error_no_new_schedule_available:
     name: "Error: No new schedule available"
 
-  #Three booleans to mimic a radio button group for the charge mode the user can set in the UI
+  # Booleans to mimic a radio button group for the charge mode set in the UI
   chargemodeautomatic:
     name: ChargeModeAutomatic
     icon: mdi:auto-fix
@@ -128,6 +129,10 @@ input_boolean:
   chargemodemaxdischarge:
     name: ChargeModeDischarge
     icon: mdi:battery-arrow-down-outline
+
+  chargemodenom:
+    name: ChargeModeNoM
+    icon: mdi:transmission-tower
 
   chargemodeoff:
     name: ChargeModeOff
@@ -487,7 +492,7 @@ automation:
     description: 'A bit of a hack because HA does not provide radiobuttons
 
       The values of the helper "input_select.charge_mode" are to be reflected in the
-      UI as 3 (radio)buttons.
+      UI as a group of radio buttons.
 
       Te give these buttons a on/off state for each of them a toggle helper is used.
 
@@ -517,6 +522,7 @@ automation:
             - input_boolean.chargemodemaxboostnow
             - input_boolean.chargemodeoff
             - input_boolean.chargemodemaxdischarge
+            - input_boolean.chargemodenom
     mode: single
 
   - id: "1633010167089"
@@ -544,6 +550,7 @@ automation:
             - input_boolean.chargemodeautomatic
             - input_boolean.chargemodeoff
             - input_boolean.chargemodemaxdischarge
+            - input_boolean.chargemodenom
     mode: single
 
   - id: "1633010384766"
@@ -571,6 +578,7 @@ automation:
             - input_boolean.chargemodeautomatic
             - input_boolean.chargemodemaxboostnow
             - input_boolean.chargemodemaxdischarge
+            - input_boolean.chargemodenom
     mode: single
 
   - id: "1633010384788"
@@ -597,5 +605,29 @@ automation:
           entity_id:
             - input_boolean.chargemodeautomatic
             - input_boolean.chargemodemaxboostnow
+            - input_boolean.chargemodeoff
+            - input_boolean.chargemodenom
+    mode: single
+
+  - id: v2g_liberty_charge_mode_nom
+    alias: Chargemode to NoM
+    description: See automation Chargemode to Automatic
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.chargemodenom
+        from: "off"
+        to: "on"
+    actions:
+      - action: input_select.select_option
+        data:
+          option: NoM
+        target:
+          entity_id: input_select.charge_mode
+      - action: input_boolean.turn_off
+        target:
+          entity_id:
+            - input_boolean.chargemodeautomatic
+            - input_boolean.chargemodemaxboostnow
+            - input_boolean.chargemodemaxdischarge
             - input_boolean.chargemodeoff
     mode: single

@@ -1,5 +1,9 @@
 # What's changed?
 
+## 0.9.0-lahems.4
+
+- Added the experimental NoM mode to reduce live net import with a bidirectional charger.
+
 ## 0.9.0 2026-10-13
 
 ### Fixed

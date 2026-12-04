@@ -1,7 +1,11 @@
 ---
 configuration:
-
-configuration:
   backup_import_mode:
     name: Backup import mode
     description: Open the official V2G Liberty backup importer while charger control is stopped.
+  nom_grid_power_entity:
+    name: NoM grid power sensor
+    description: Optional whole-home net power sensor in W or kW, typically from a P1 meter. Leave empty to use the grid power sensors configured in V2G Liberty.
+  nom_grid_import_positive:
+    name: Grid import is positive
+    description: Turn off if the NoM grid power sensor reports grid import as a negative value.

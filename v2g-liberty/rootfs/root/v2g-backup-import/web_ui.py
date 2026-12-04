@@ -18,9 +18,9 @@ HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Import V2G Liberty backup</title>
-<h1>Import from official V2G Liberty</h1>
-<p>Keep official V2G Liberty stopped. Choose a Home Assistant partial backup
-containing only V2G Liberty 0.9.0.</p>
+<h1>Import V2G Liberty settings and history</h1>
+<p>Keep the current V2G Liberty app stopped. Choose a Home Assistant partial backup
+containing only official V2G Liberty 0.9.0 or the stable fork 0.9.0-lahems.3.</p>
 <form id="local">
   <label>Local Home Assistant backup <select id="local-file" required>
     <option value="">Loading local backups…</option>
