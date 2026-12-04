@@ -85,6 +85,13 @@ class BackupImportTest(TestCase):
         with self.assertRaisesRegex(ImportError, "0.9.0"):
             import_backup(self.backup, self.target)
 
+    def test_imports_stable_fork_backup_into_nom_test_install(self):
+        self.make_backup(slug="aaae343c_v2g-liberty", version="0.9.0-lahems.3")
+        self.backup.rename(self.local / "stable.tar")
+        self.assertEqual(["stable.tar"], [item["file"] for item in list_local_backups(self.local)])
+        import_backup(self.local / "stable.tar", self.target)
+        self.assertEqual({SETTINGS, DATABASE}, {path.name for path in self.target.iterdir()})
+
     def test_rejects_missing_history_and_links(self):
         for options in ({"database": False}, {"symlink": True}):
             with self.subTest(options=options):

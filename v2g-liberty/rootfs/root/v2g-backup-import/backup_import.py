@@ -1,4 +1,4 @@
-"""Import the data files from an official V2G Liberty app backup."""
+"""Import the data files from a supported V2G Liberty app backup."""
 
 from contextlib import closing, contextmanager
 import json
@@ -13,7 +13,12 @@ import tempfile
 from securetar import InvalidPasswordError, SecureTarError, SecureTarFile
 
 OFFICIAL_APP = "9a1c9f7e_v2g-liberty"
-SUPPORTED_VERSION = "0.9.0"
+SUPPORTED_VERSIONS = {
+    OFFICIAL_APP: "0.9.0",
+    # Supervisor repository IDs for the stable fork URL, with and without .git.
+    "aaae343c_v2g-liberty": "0.9.0-lahems.3",
+    "c1be6bc3_v2g-liberty": "0.9.0-lahems.3",
+}
 MAX_ARCHIVE = 512 * 1024 * 1024
 SETTINGS = "v2g_liberty_settings.json"
 DATABASE = "v2g_liberty_data.db"
@@ -24,7 +29,7 @@ class ImportError(Exception):
     """An import cannot be completed without user action."""
 
 
-APP_ARCHIVES = {OFFICIAL_APP + ".tar", OFFICIAL_APP + ".tar.gz"}
+APP_ARCHIVES = {slug + suffix for slug in SUPPORTED_VERSIONS for suffix in (".tar", ".tar.gz")}
 
 
 def _scan(archive, names, *, scan_limit):
@@ -70,19 +75,24 @@ def _describe(outer):
     if not isinstance(description, dict) or description.get("type") != "partial":
         raise ImportError("Choose a partial backup containing only official V2G Liberty.")
     apps = description.get("addons")
-    allowed = APP_ARCHIVES | {"backup.json", "supervisor.tar", "supervisor.tar.gz"}
     if (
         not isinstance(apps, list) or len(apps) != 1
-        or not isinstance(apps[0], dict) or apps[0].get("slug") != OFFICIAL_APP
+        or not isinstance(apps[0], dict)
         or description.get("folders") or description.get("homeassistant")
-        or any(member.name.removeprefix("./") not in allowed for member in outer.getmembers())
     ):
         raise ImportError("Choose a partial backup containing only official V2G Liberty.")
-    if apps[0].get("version") != SUPPORTED_VERSION:
-        raise ImportError("This fork imports settings and history from V2G Liberty 0.9.0.")
-    app_members = APP_ARCHIVES.intersection(members)
+    slug = apps[0].get("slug")
+    if not isinstance(slug, str) or slug not in SUPPORTED_VERSIONS:
+        raise ImportError("Choose a partial backup containing only official V2G Liberty or the stable LAHEMS2 fork.")
+    if apps[0].get("version") != SUPPORTED_VERSIONS[slug]:
+        raise ImportError("This test build imports V2G Liberty 0.9.0 or the stable fork 0.9.0-lahems.3.")
+    expected_archives = {slug + ".tar", slug + ".tar.gz"}
+    allowed = expected_archives | {"backup.json", "supervisor.tar", "supervisor.tar.gz"}
+    if any(member.name.removeprefix("./") not in allowed for member in outer.getmembers()):
+        raise ImportError("Choose a partial backup containing only one V2G Liberty app.")
+    app_members = expected_archives.intersection(members)
     if len(app_members) != 1:
-        raise ImportError("The backup does not contain one official V2G Liberty app archive.")
+        raise ImportError("The backup does not contain one matching V2G Liberty app archive.")
     return description, members[app_members.pop()]
 
 
@@ -153,7 +163,7 @@ def _checked_database(source, destination):
 
 
 def import_backup(backup: Path, data: Path, *, password: str | None = None):
-    """Validate and install an official backup into an unused fork."""
+    """Validate and install a supported backup into an unused fork."""
     targets = [data / name for name in (DATABASE, SETTINGS)]
     if any(os.path.lexists(target) for target in [*targets, data / (DATABASE + "-wal"), data / (DATABASE + "-shm")]):
         raise ImportError("Import is available only before the fork has settings or history.")
