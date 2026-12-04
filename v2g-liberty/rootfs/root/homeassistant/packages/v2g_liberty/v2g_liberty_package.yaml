@@ -21,6 +21,7 @@ frontend:
     - /local/v2g_liberty/lovelace-card-mod/card-mod.js
     - /local/v2g_liberty/apexcharts-card/apexcharts-card-v2-1-2.js
     - /local/v2g_liberty/v2g-liberty-cards/v2g-liberty-cards.js
+    - /local/v2g_liberty/v2g-liberty-cards/nom-settings.js?v=1
 
 input_select:
   gb_dno_region:
@@ -377,6 +378,10 @@ template:
         state: ""
 
 input_text:
+  v2g_liberty_nom_grid_power_entity:
+    name: V2G Liberty NoM grid power sensor
+    max: 255
+
   car_calendar_source:
     name: Type of source for car calendar
     icon: mdi:sprout

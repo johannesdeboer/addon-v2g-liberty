@@ -1,5 +1,10 @@
 # What's changed?
 
+## 0.9.0-lahems.5
+
+- Added a searchable NoM power sensor picker in the V2G Liberty dashboard.
+- Added a configurable Home Assistant notification when the selected meter stops reporting.
+
 ## 0.9.0-lahems.4
 
 - Added the experimental NoM mode to reduce live net import with a bidirectional charger.

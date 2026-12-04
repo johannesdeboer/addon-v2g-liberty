@@ -139,6 +139,7 @@ class V2Gliberty:
     async def initialize(self):
         self.__log("Initializing V2Gliberty")
         await self.__publish_ev_schedule([])
+        await set_recurring_timer(self.hass, None, self._nom.check_warning, "now", POLL_SECONDS)
 
         # If this variable is None it means the current SoC is below the max-soc.
         self.back_to_max_soc = None

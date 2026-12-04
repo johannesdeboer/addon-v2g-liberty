@@ -1,6 +1,6 @@
 ---
 name: V2G Liberty with LAHEMS2 Schedule Export
-version: 0.9.0-lahems.4
+version: 0.9.0-lahems.5
 slug: v2g-liberty
 description: The V2G Liberty add-on delivers full automatic and optimised control over Vehicle to Grid (V2G) / bidirectional charging of your electric vehicle.
 url: https://github.com/V2G-liberty/addon-v2g-liberty
@@ -17,10 +17,12 @@ options:
   backup_import_mode: false
   nom_grid_power_entity: ""
   nom_grid_import_positive: true
+  nom_meter_warning_seconds: 120
 schema:
   backup_import_mode: bool
   nom_grid_power_entity: str
   nom_grid_import_positive: bool
+  nom_meter_warning_seconds: int(0,86400)
 # Minimum Home Assistant Core version: the settings UI uses ha-input, which
 # replaced ha-textfield (removed in HA 2026.5). The Supervisor blocks updating
 # the add-on on older HA and shows a message about the required version.

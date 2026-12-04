@@ -40,4 +40,5 @@ if bashio::config.has_value 'nom_grid_power_entity'; then
     export V2G_NOM_GRID_POWER_ENTITY="$(bashio::config 'nom_grid_power_entity')"
 fi
 export V2G_NOM_IMPORT_POSITIVE="$(bashio::config 'nom_grid_import_positive')"
+export V2G_NOM_METER_WARNING_SECONDS="$(bashio::config 'nom_meter_warning_seconds')"
 exec appdaemon -c /config -D "${log_level}"

@@ -32,13 +32,21 @@ to reload its dashboard.
 
 ### Configure and test
 
-NoM uses the connected vehicle to reduce live grid import. Set **NoM grid power
-sensor** in the add-on's **Configuration** tab to a frequently updated whole-home
-net power sensor in W or kW. The sensor must measure at the grid connection and
-include the charger. When its value is negative during import, turn off **Grid import
-is positive**. With the entity left blank, NoM uses the import and export power sensors
-in V2G Liberty's grid connection settings. They all need to report regularly, including
-when their power is zero. Save and restart the add-on after changing its configuration.
+NoM uses the connected vehicle to reduce live grid import. Open the **Settings** tab
+of the V2G Liberty dashboard and choose a frequently updated whole-home net power sensor
+under **NoM**. The searchable list is filtered to sensors in W or kW. The sensor must
+measure at the grid connection and include the charger. If it reports import as negative,
+turn off **Grid import is positive** in the add-on's **Configuration** tab.
+
+The dashboard selection takes priority over an existing **NoM grid power sensor** add-on
+option. Without either selection, NoM uses the import and export sensors in V2G Liberty's
+grid connection settings. They all need to report regularly, including at zero power.
+
+Set **NoM meter warning delay (seconds)** in the add-on configuration to choose when
+Home Assistant posts a persistent warning for the selected meter. The default is 120
+seconds. Use 0 to disable the warning. Monitoring also runs outside NoM mode and clears
+the warning when reports resume. Restart the add-on after changing its Configuration tab.
+The 30-second cutoff for NoM discharge is independent of the warning delay.
 
 Select **NoM** next to **Auto**, **Charge**, **Discharge** and **Pause**. The status
 under the buttons shows the requested power or what NoM is waiting for. It checks the

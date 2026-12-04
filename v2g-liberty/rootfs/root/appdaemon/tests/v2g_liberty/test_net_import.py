@@ -25,9 +25,11 @@ async def test_whole_home_meter_supports_import_negative_and_kw(monkeypatch):
     monkeypatch.setenv("V2G_NOM_GRID_POWER_ENTITY", "sensor.grid")
     monkeypatch.setenv("V2G_NOM_IMPORT_POSITIVE", "false")
     hass = AsyncMock()
-    hass.get_state.return_value = reading(-1.25, unit="kW")
+    hass.get_state.side_effect = lambda entity, **kwargs: (
+        reading(-1.25, unit="kW") if entity == "sensor.grid" else None
+    )
     assert await NetImport(hass).meter(NOW) == (1250, NOW)
-    hass.get_state.assert_awaited_once_with("sensor.grid", attribute="all")
+    hass.get_state.assert_awaited_with("sensor.grid", attribute="all")
 
 
 @pytest.mark.asyncio
@@ -39,7 +41,7 @@ async def test_existing_grid_settings_add_phases_and_require_fresh_samples(monke
     monkeypatch.setattr(c, "GRID_PRODUCTION_ENTITIES", exports)
     states = dict(zip(imports + exports, map(reading, [900, 0, 0, 0, 100, 200])))
     hass = AsyncMock()
-    hass.get_state.side_effect = lambda entity, **kwargs: states[entity]
+    hass.get_state.side_effect = lambda entity, **kwargs: states.get(entity)
     nom = NetImport(hass)
     assert await nom.meter(NOW) == (600, NOW)
     states[exports[2]] = reading(200, NOW - timedelta(seconds=31))
@@ -75,7 +77,7 @@ async def test_nom_uses_existing_charger_and_stops_on_stale_meter_or_mode_exit(m
         "sensor.charger_real_charging_power": "0",
     }
     hass = AsyncMock()
-    hass.get_state.side_effect = lambda entity, **kwargs: states[entity]
+    hass.get_state.side_effect = lambda entity, **kwargs: states.get(entity)
     hass.run_every.return_value = "nom-timer"
     v2g = main_app.V2Gliberty(hass, Mock(), Mock())
     charger = Mock(spec=WallboxQuasar1Client)
@@ -112,3 +114,28 @@ async def test_nom_uses_existing_charger_and_stops_on_stale_meter_or_mode_exit(m
     charger.set_inactive.assert_awaited_once()
     await tick({})
     assert charger.start_charge_with_power.await_count == 4
+
+
+@pytest.mark.asyncio
+async def test_selected_meter_warns_once_and_clears_after_an_unchanged_report(monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    monkeypatch.setenv("V2G_NOM_GRID_POWER_ENTITY", "sensor.legacy")
+    monkeypatch.setenv("V2G_NOM_METER_WARNING_SECONDS", "60")
+    now = datetime.now(timezone.utc)
+    stale = reading(300, now - timedelta(seconds=90))
+    states = {
+        "input_text.v2g_liberty_nom_grid_power_entity": "sensor.selected",
+        "sensor.selected": stale,
+    }
+    hass = AsyncMock()
+    hass.get_state.side_effect = lambda entity, **kwargs: states.get(entity)
+    nom = NetImport(hass)
+    await nom.check_warning({})
+    await nom.check_warning({})
+    hass.call_service.assert_awaited_once()
+    assert hass.call_service.await_args.args == ("persistent_notification/create",)
+    assert "sensor.selected" in hass.call_service.await_args.kwargs["message"]
+
+    stale["last_reported"] = datetime.now(timezone.utc).isoformat()
+    await nom.check_warning({})
+    assert hass.call_service.await_args.args == ("persistent_notification/dismiss",)
