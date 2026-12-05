@@ -5,13 +5,81 @@
 #                                                                              #
 ################################################################################
 
+v2g_liberty_lahems:
+  helpers:
+    input_boolean:
+    - quasar_loadbalancer_no_total_power
+    - admin_settings_initialised
+    - calendar_settings_initialised
+    - charger_settings_initialised
+    - electricity_contract_settings_initialised
+    - schedule_settings_initialised
+    - use_reduced_max_charge_power
+    - fm_show_option_to_change_url
+    - use_vat_and_markup
+    - error_epex_prices_cannot_be_retrieved
+    - error_no_new_schedule_available
+    - chargemodeautomatic
+    - chargemodemaxboostnow
+    - chargemodemaxdischarge
+    - chargemodenom
+    - chargemodeoff
+    input_number:
+    - energy_price_vat
+    - energy_price_markup_per_kwh
+    - charger_plus_car_roundtrip_efficiency
+    - charger_max_charging_power
+    - charger_max_discharging_power
+    - charger_port
+    - car_max_capacity_in_kwh
+    - car_consumption_wh_per_km
+    - car_min_soc_in_percent
+    - car_max_soc_in_percent
+    - allowed_duration_above_max_soc_in_hrs
+    input_select:
+    - gb_dno_region
+    - admin_mobile_platform
+    - electricity_provider
+    - optimisation_mode
+    - charge_mode
+    input_text:
+    - v2g_liberty_nom_grid_power_entity
+    - car_calendar_source
+    - integration_calendar_entity_name
+    - car_calendar_name
+    - admin_mobile_name
+    - calendar_account_init_url
+    - calendar_account_username
+    - calendar_account_password
+    - charger_host_url
+    - charger_type
+    - fm_account_username
+    - fm_account_password
+    - fm_host_url
+    - fm_asset
+    - own_production_price_entity_id
+    - own_consumption_price_entity_id
+    - octopus_import_code
+    - octopus_export_code
+    - octopus_region
+    script:
+    - restart_ha
+    - reset_to_factory_defaults
+    - disconnectnow
+    automation:
+    - '1633010017995'
+    - '1633010167089'
+    - '1633010384766'
+    - '1633010384788'
+    - v2g_liberty_charge_mode_nom
+
 lovelace:
   mode: storage
   dashboards:
     lovelace-yaml:
       mode: yaml
       filename: packages/v2g_liberty/v2g_liberty_dashboard.yaml
-      title: V2G Liberty
+      title: V2G Liberty LAHEMS
       icon: mdi:car-electric
       show_in_sidebar: true
       require_admin: false
@@ -242,20 +310,26 @@ input_number:
 template:
   - binary_sensor:
       - name: is_charge_power_different_from_schedule
+        unique_id: v2g_liberty_lahems_is_charge_power_different_from_schedule
         device_class: problem
         state: >
           {{ ((states('sensor.current_scheduled_charging_power')|int - states('sensor.charger_real_charging_power')|int)|abs) > 500 }}
         availability: >
           {{ has_value('sensor.current_scheduled_charging_power') and has_value('sensor.charger_real_charging_power') }}
 
-  # The platform: number would have been more suitable but HA does not support that
-  # The platform: template is not a prefect match but the only thing that could be hacked
-  # Other properties like state_class: measurement, native_value: int are not allowed
-  # for a template sensor.
-  # These are all to be set from Python code.
+
+      - default_entity_id: binary_sensor.v2g_liberty_ev_plugged_in
+        unique_id: v2g_liberty_lahems_ev_plugged_in
+        name: V2G Liberty EV plugged in
+        device_class: plug
+        availability: "{{ false }}"
+        state: "{{ false }}"
+
+  # AppDaemon publishes values to these registered entities after startup.
   - sensor:
       # Only applicable for the situation where the loadbalancer is active for the Quasar 1 charger.
       - default_entity_id: sensor.quasar_loadbalancer_limit
+        unique_id: v2g_liberty_lahems_quasar_loadbalancer_limit
         name: Quasar loadbalancer limit
         device_class: power
         unit_of_measurement: W
@@ -263,90 +337,109 @@ template:
         icon: mdi:arrow-collapse-vertical
 
       - default_entity_id: sensor.car_state_of_charge
+        unique_id: v2g_liberty_lahems_car_state_of_charge
         name: Car state of charge
         device_class: battery
+        state_class: measurement
         unit_of_measurement: "%"
         state: "{{ None }}" # Dummy
 
       - default_entity_id: sensor.charger_real_charging_power
+        unique_id: v2g_liberty_lahems_charger_real_charging_power
         name: Charger real charging power
         device_class: power
+        state_class: measurement
         unit_of_measurement: W
         state: "{{ None }}" # Dummy
 
       # Intended for checks to see if the actual power matches this setting
       - default_entity_id: sensor.current_scheduled_charging_power
+        unique_id: v2g_liberty_lahems_current_scheduled_charging_power
         name: Current scheduled charging power
         device_class: power
         unit_of_measurement: W
         state: "{{ None }}" # Dummy
 
       - default_entity_id: sensor.car_remaining_range
+        unique_id: v2g_liberty_lahems_car_remaining_range
         name: Car Remaining Range
         device_class: distance
         unit_of_measurement: km
         state: "{{ None }}" # Dummy
 
       - default_entity_id: sensor.calendar_account_connection_status
+        unique_id: v2g_liberty_lahems_calendar_account_connection_status
         name: Calendar account connection status
         state: ""
 
       # Used to show a user understandable version of the states in the UI.
       # E.g. "Charging", "No car connected", etc.
       - default_entity_id: sensor.charger_state_text
+        unique_id: v2g_liberty_lahems_charger_state_text
         name: Charger state
         state: ""
 
       - default_entity_id: sensor.charger_state_int
+        unique_id: v2g_liberty_lahems_charger_state_int
         name: Charger state int value
         state: "{{ None }}" # Dummy
 
       - default_entity_id: sensor.charger_connection_status
+        unique_id: v2g_liberty_lahems_charger_connection_status
         name: Charger connection status
         state: ""
 
       - default_entity_id: sensor.poll_refresh_indicator
+        unique_id: v2g_liberty_lahems_poll_refresh_indicator
         name: This changes every time the EVSE gets polled (if active, 5 to 15 sec.)
         state: " "
 
       # Util entity that holds the events to show in UI in an attribute 'events'
       - default_entity_id: sensor.calendar_events
+        unique_id: v2g_liberty_lahems_calendar_events
         state: ""
 
       # This is not a setting but is read from the charger and is
       # an upper limit for max_(dis-)charging_power
       - default_entity_id: sensor.charger_max_available_power
+        unique_id: v2g_liberty_lahems_charger_max_available_power
         state: "??"
 
       - default_entity_id: sensor.fm_connection_status
+        unique_id: v2g_liberty_lahems_fm_connection_status
         name: FlexMeasures connection status
         state: ""
 
       # Helper for setting text in dashboard.
       - default_entity_id: sensor.utility_display_name
+        unique_id: v2g_liberty_lahems_utility_display_name
         name: Utility display name
         state: ""
 
       # Helper, for setting text in dashboard.
       - default_entity_id: sensor.last_reboot_at
+        unique_id: v2g_liberty_lahems_last_reboot_at
         name: When was V2G Liberty add-on last restarted
         state: ""
 
       # Used to store the (serialized) list of dynamic consumption prices that is fetched by
       # get_fm_data code from FM. This then is shown in the UI in the graph.
       - default_entity_id: sensor.consumption_prices
+        unique_id: v2g_liberty_lahems_consumption_prices
         name: Buy price chart data
         state: ""
 
       # Used to store the (serialized) list of dynamic consumption prices that is fetched by
       # get_fm_data code from FM. This then is shown in the UI in the graph.
       - default_entity_id: sensor.production_prices
+        unique_id: v2g_liberty_lahems_production_prices
         name: Sell price chart data
         state: ""
 
       # Used to store the (serialized) list of hourly CO2 emissions that is fetched by
       # get_fm_data code from FM daily. This then is shown in the UI in the graph.
       - default_entity_id: sensor.co2_emissions
+        unique_id: v2g_liberty_lahems_co2_emissions
         name: Emissions chart data
         state: ""
 
@@ -354,6 +447,7 @@ template:
       # calculated and this (serialised list) is stored in this variable. This is Used
       # in the graph, shown as yellow prognosis line.
       - default_entity_id: sensor.soc_prognosis
+        unique_id: v2g_liberty_lahems_soc_prognosis
         name: SoC schedule chart data
         state: ""
 
@@ -361,6 +455,7 @@ template:
       # This contains two values current SoC and min. SoC at expected time.
       # This is shown in the graph as a red prognosis line.
       - default_entity_id: sensor.soc_prognosis_boost
+        unique_id: v2g_liberty_lahems_soc_prognosis_boost
         name: SoC Boost chart data
         state: ""
 
@@ -368,14 +463,81 @@ template:
       # This contains two values current SoC and 100%. SoC at expected time.
       # This is shown in the graph as a dashed prognosis line.
       - default_entity_id: sensor.soc_prognosis_max_charge_now
+        unique_id: v2g_liberty_lahems_soc_prognosis_max_charge_now
         name: SoC Max Charge Now chart data
         state: ""
 
       # Forms bar representing the duration of the calendar item at
       # the desired %.
       - default_entity_id: sensor.calender_item_in_chart
+        unique_id: v2g_liberty_lahems_calender_item_in_chart
         name: Calendar item in chart
         state: ""
+
+      - default_entity_id: sensor.car_settings_initialised
+        unique_id: v2g_liberty_lahems_car_settings_initialised
+        name: Car settings initialised
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.charger_info
+        unique_id: v2g_liberty_lahems_charger_info
+        name: Charger info
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.charger_locked
+        unique_id: v2g_liberty_lahems_charger_locked
+        name: Charger locked
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.charger_problem
+        unique_id: v2g_liberty_lahems_charger_problem
+        name: Charger problem
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.discharge_refused
+        unique_id: v2g_liberty_lahems_discharge_refused
+        name: Discharge refused
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.optimisation_mode
+        unique_id: v2g_liberty_lahems_optimisation_mode
+        name: Optimisation mode
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.unknown_car_connected
+        unique_id: v2g_liberty_lahems_unknown_car_connected
+        name: Unknown car connected
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.v2g_liberty_accepted_ev_schedule
+        unique_id: v2g_liberty_lahems_accepted_ev_schedule
+        name: V2G Liberty accepted EV schedule
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.v2g_liberty_charge_cost_today
+        unique_id: v2g_liberty_lahems_charge_cost_today
+        name: V2G Liberty charge cost today
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.v2g_liberty_charged_today_kwh
+        unique_id: v2g_liberty_lahems_charged_today_kwh
+        name: V2G Liberty charged today
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.v2g_liberty_discharge_revenue_today
+        unique_id: v2g_liberty_lahems_discharge_revenue_today
+        name: V2G Liberty discharge revenue today
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.v2g_liberty_discharged_today_kwh
+        unique_id: v2g_liberty_lahems_discharged_today_kwh
+        name: V2G Liberty discharged today
+        state: "{{ None }}"
+
+      - default_entity_id: sensor.v2g_liberty_nom_status
+        unique_id: v2g_liberty_lahems_nom_status
+        name: V2G Liberty NoM status
+        state: "{{ None }}"
 
 input_text:
   v2g_liberty_nom_grid_power_entity:

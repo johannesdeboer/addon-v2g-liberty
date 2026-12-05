@@ -40,6 +40,12 @@ cp -aR /root/homeassistant/packages/v2g_liberty/* /homeassistant/packages/v2g_li
     || bashio::exit.nok 'Failed to copy V2G-Liberty package'
 bashio::log.info "Home Assistant package files copied"
 
+HA_INTEGRATION='/homeassistant/custom_components/v2g_liberty_lahems'
+mkdir -p "${HA_INTEGRATION}" \
+    || bashio::exit.nok 'Failed to create V2G Liberty LAHEMS integration directory'
+cp -aR /root/homeassistant/custom_components/v2g_liberty_lahems/. "${HA_INTEGRATION}/" \
+    || bashio::exit.nok 'Failed to install V2G Liberty LAHEMS integration'
+
 # Home Assistant serves /local/ with long-lived cache headers and its service
 # worker caches on top of that, so a URL that never changes means an updated
 # bundle is never fetched: after an add-on update the user keeps the old cards,

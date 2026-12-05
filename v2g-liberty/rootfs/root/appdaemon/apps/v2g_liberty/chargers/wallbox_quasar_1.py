@@ -945,6 +945,8 @@ class WallboxQuasar1Client(BidirectionalEVSE):
                     # returns 0 for the SoC.
                     continue
 
+            if entity is self._MCE_ACTUAL_POWER and isinstance(new_state, int):
+                self._report_measured_power(new_state)
             await self._update_evse_entity(evse_entity=entity, new_value=new_state)
         return
 

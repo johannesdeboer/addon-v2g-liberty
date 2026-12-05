@@ -54,6 +54,13 @@ class EventBus(AsyncIOEventEmitter):
         - **Arguments**:
             - `new_power` (int): The new power value (-7400 - 7400) in Watt, can be 'unavailable'.
 
+    - `measured_power`:
+        - **Description**: A validated power register sample, including unchanged values.
+        - **Emitted by** the Quasar and EVtec charger drivers.
+        - **Arguments**:
+            - `power_w` (int): Watts, positive while charging and negative while discharging.
+            - `sampled_at` (float): Unix timestamp of the sample.
+
     - `charger_state_change`:
         - **Description**: Monitors changes in the chargers state (charging, idle, error etc.).
         - **Emitted by** the charger driver (wallbox_quasar_1)
