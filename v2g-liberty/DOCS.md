@@ -41,6 +41,7 @@ turn off **Grid import is positive** in the add-on's **Configuration** tab.
 The dashboard selection takes priority over an existing **NoM grid power sensor** add-on
 option. Without either selection, NoM uses the import and export sensors in V2G Liberty's
 grid connection settings. They all need to report regularly, including at zero power.
+The NoM status identifies the sensor and reason when a reading blocks discharge.
 
 Set **NoM meter warning delay (seconds)** in the add-on configuration to choose when
 Home Assistant posts a persistent warning for the selected meter. The default is 120

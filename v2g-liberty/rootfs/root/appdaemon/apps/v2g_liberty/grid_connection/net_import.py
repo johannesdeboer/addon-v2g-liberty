@@ -30,24 +30,27 @@ def _watts(state, unit):
     return value if math.isfinite(value) else None
 
 
-def _meter_reading(state, now, max_age):
+def _meter_reading(state, now):
     if not isinstance(state, dict):
-        return None
+        return None, "Grid power entity unavailable"
     attrs = state.get("attributes") or {}
-    power = _watts(state.get("state"), attrs.get("unit_of_measurement"))
+    unit = attrs.get("unit_of_measurement") if isinstance(attrs, dict) else None
+    if state.get("state") in ("unavailable", "unknown"):
+        return None, "Grid power entity unavailable"
+    if unit not in ("W", "kW"):
+        return None, "Grid power sensor must report in W or kW"
+    power = _watts(state.get("state"), unit)
+    if power is None:
+        return None, "Grid power sensor did not report a number"
     try:
         stamp = datetime.fromisoformat(
             state.get("last_reported") or state.get("last_updated") or ""
         )
     except (ValueError, TypeError):
-        return None
-    if (
-        power is None
-        or stamp.tzinfo is None
-        or not timedelta(0) <= now - stamp <= max_age
-    ):
-        return None
-    return power, stamp
+        return None, "Grid power reading has no valid timestamp"
+    if stamp.tzinfo is None or stamp > now:
+        return None, "Grid power reading has an invalid timestamp"
+    return (power, stamp), None
 
 
 class NetImport:
@@ -62,6 +65,7 @@ class NetImport:
         self.target_w = None
         self.requested_at = None
         self.status = None
+        self.meter_problem = None
         self.warning_seconds = int(os.getenv("V2G_NOM_METER_WARNING_SECONDS") or "120")
         self._watched_entity = None
         self._missing_since = None
@@ -73,43 +77,85 @@ class NetImport:
             return chosen
         return self.signed_entity if SENSOR_ID.fullmatch(self.signed_entity) else None
 
-    async def _read_selected(self, entity):
+    async def _read_states(self, entities):
         token = os.getenv("SUPERVISOR_TOKEN")
         if not token:
-            return await self.hass.get_state(entity, attribute="all")
+            states = await asyncio.gather(
+                *(self.hass.get_state(entity, attribute="all") for entity in entities)
+            )
+            return [(state, None) for state in states]
         # HA reports unchanged readings via state_reported, which the
         # AppDaemon state_changed cache does not necessarily see.
-        try:
-            async with aiohttp.ClientSession(
-                timeout=aiohttp.ClientTimeout(total=3),
-                headers={"Authorization": f"Bearer {token}"},
-            ) as session:
-                async with session.get(f"http://supervisor/core/api/states/{entity}") as response:
-                    return await response.json() if response.status == 200 else None
-        except (aiohttp.ClientError, TimeoutError, ValueError):
-            return None
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=3),
+            headers={"Authorization": f"Bearer {token}"},
+        ) as session:
+
+            async def read(entity):
+                try:
+                    url = f"http://supervisor/core/api/states/{entity}"
+                    async with session.get(url) as response:
+                        if response.status == 404:
+                            return None, "Grid power entity not found in Home Assistant"
+                        if response.status != 200:
+                            return None, f"Home Assistant API returned HTTP {response.status}"
+                        return await response.json(), None
+                except (aiohttp.ClientError, TimeoutError, ValueError):
+                    return None, "Could not read grid power from Home Assistant"
+
+            return await asyncio.gather(*(read(entity) for entity in entities))
 
     async def meter(self, now):
+        self.meter_problem = None
         entity = await self.selected_meter()
         if entity:
-            state = await self._read_selected(entity)
-            reading = _meter_reading(
-                state, datetime.now(now.tzinfo) if os.getenv("SUPERVISOR_TOKEN") else now,
-                MAX_METER_AGE,
+            entities = [entity]
+        else:
+            imports, exports = c.GRID_CONSUMPTION_ENTITIES, c.GRID_PRODUCTION_ENTITIES
+            entities = [*imports, *exports]
+            if (
+                len(imports) != len(exports)
+                or len(imports) not in (1, 3)
+                or any(
+                    not isinstance(item, str) or not SENSOR_ID.fullmatch(item)
+                    for item in entities
+                )
+                or len(set(entities)) != len(entities)
+            ):
+                self.meter_problem = (
+                    "Choose a whole-home power sensor in Settings → NoM",
+                    None,
+                )
+                return None
+
+        states = await self._read_states(entities)
+        # A new report may have arrived after the poll started.
+        if os.getenv("SUPERVISOR_TOKEN"):
+            now = datetime.now(now.tzinfo)
+        samples = []
+        for meter_entity, (state, read_error) in zip(entities, states):
+            sample, problem = (
+                (None, read_error) if read_error else _meter_reading(state, now)
             )
-            return (reading[0] * self.import_sign, reading[1]) if reading else None
-        imports, exports = c.GRID_CONSUMPTION_ENTITIES, c.GRID_PRODUCTION_ENTITIES
-        if len(imports) != len(exports) or len(imports) not in (1, 3):
-            return None
-        entities = [*imports, *exports]
-        if len(set(entities)) != len(entities):
-            return None
-        readings = await asyncio.gather(
-            *(self.hass.get_state(entity, attribute="all") for entity in entities)
-        )
-        samples = [_meter_reading(state, now, MAX_METER_AGE) for state in readings]
-        if any(sample is None or sample[0] < 0 for sample in samples):
-            return None
+            if problem:
+                self.meter_problem = (problem, meter_entity)
+                return None
+            power, stamp = sample
+            if now - stamp > MAX_METER_AGE:
+                age_limit = int(MAX_METER_AGE.total_seconds())
+                self.meter_problem = (
+                    f"Grid power reading older than {age_limit} s",
+                    meter_entity,
+                )
+                return None
+            if not entity and power < 0:
+                self.meter_problem = ("Import/export sensor returned negative power", meter_entity)
+                return None
+            samples.append(sample)
+
+        if entity:
+            power, stamp = samples[0]
+            return power * self.import_sign, stamp
         split = len(imports)
         net = sum(power for power, _ in samples[:split]) - sum(
             power for power, _ in samples[split:]
@@ -123,17 +169,17 @@ class NetImport:
             self._missing_since = None
         stale = False
         if entity:
-            state = await self._read_selected(entity)
+            [(state, _)] = await self._read_states([entity])
             now = datetime.now().astimezone()
             timeout = timedelta(seconds=self.warning_seconds)
-            if _meter_reading(state, now, timeout) is not None:
+            reading, _ = _meter_reading(state, now)
+            if reading and now - reading[1] <= timeout:
                 self._missing_since = None
             else:
                 # When a meter still exposes a timestamp, measure the lack of
                 # reports from that timestamp. Give unavailable readings a grace period.
                 self._missing_since = self._missing_since or now
-                last = _meter_reading(state, now, timedelta.max)
-                stale = now - (last[1] if last else self._missing_since) >= timeout
+                stale = now - (reading[1] if reading else self._missing_since) >= timeout
         warning = entity if stale else ""
         if warning == self._warned:
             return

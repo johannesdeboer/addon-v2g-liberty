@@ -1,5 +1,10 @@
 # What's changed?
 
+## 0.9.0-lahems.6
+
+- Read NoM import and export sensors directly from Home Assistant so fresh reports count even when power stays at 0 W.
+- Show which sensor is blocking NoM and what is wrong with its reading.
+
 ## 0.9.0-lahems.5
 
 - Added a searchable NoM power sensor picker in the V2G Liberty dashboard.

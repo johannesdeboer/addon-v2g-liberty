@@ -438,8 +438,10 @@
       card:
         type: markdown
         content: >-
+          {% set meter = state_attr('sensor.v2g_liberty_nom_status', 'meter_entity') -%}
           **NoM** · {{ states('sensor.v2g_liberty_nom_status') if
           has_value('sensor.v2g_liberty_nom_status') else 'Starting…' }}
+          {%- if meter %} · `{{ meter }}`{% endif %}
         grid_options:
           columns: full
     - type: conditional
