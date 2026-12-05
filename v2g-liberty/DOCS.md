@@ -9,6 +9,30 @@ Existing users can import settings and history using **Backup import mode** in t
 Configuration tab. Follow the [migration guide](https://github.com/johannesdeboer/addon-v2g-liberty/blob/lahems2-backup-import/v2g-liberty/MIGRATION.md)
 before starting the fork for the first time.
 
+## Use the EV as a battery in Home Assistant Energy
+
+After updating the app, restart Home Assistant to load the V2G Liberty LAHEMS
+integration. Find the device under **Settings → Devices & services → Devices**.
+The existing V2G dashboard and automations keep their entity IDs.
+
+Open **Settings → Dashboards → Energy → Electricity → Add battery system** and
+select **Only total in and out**. Set the display name to **V2G Liberty LAHEMS**
+and select these entities.
+
+| Energy setting | Entity |
+| --- | --- |
+| Energy charged into the battery | `sensor.v2g_liberty_energy_charged` |
+| Energy discharged from the battery | `sensor.v2g_liberty_energy_discharged` |
+| Battery power (optional, standard polarity) | `sensor.v2g_liberty_battery_power` |
+| State of charge (optional) | `sensor.car_state_of_charge` |
+
+Battery power is positive while discharging and negative while charging.
+The two energy sensors accumulate kWh from the charger's measured power. They
+record each direction separately, keep their totals across restarts, and skip
+gaps in measurements. They start collecting after installation. You can enter
+usable battery capacity manually if you want Home Assistant to include the EV
+when calculating the combined state of charge of several batteries.
+
 ## NoM (zero on the grid meter)
 
 ### Install the test build

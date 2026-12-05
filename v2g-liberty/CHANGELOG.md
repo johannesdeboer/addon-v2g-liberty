@@ -1,5 +1,10 @@
 # What's changed?
 
+## 0.9.0-lahems.7
+
+- Add cumulative EV charge and discharge energy and live battery power for the Home Assistant Energy dashboard.
+- Register the app's entities under one Home Assistant device and display the app as V2G Liberty LAHEMS.
+
 ## 0.9.0-lahems.6
 
 - Read NoM import and export sensors directly from Home Assistant so fresh reports count even when power stays at 0 W.

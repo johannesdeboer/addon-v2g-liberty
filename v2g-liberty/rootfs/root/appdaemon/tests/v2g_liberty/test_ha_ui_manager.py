@@ -21,6 +21,7 @@ def hass():
 
     hass.get_state.side_effect = mock_get_state
     hass.set_state = AsyncMock()
+    hass.fire_event = AsyncMock()
     return hass
 
 
@@ -38,10 +39,40 @@ def ha_ui_manager(hass, event_bus):
 async def test_initialization(ha_ui_manager, event_bus):
     assert ha_ui_manager.hass is not None
     assert ha_ui_manager.event_bus is not None
-    assert event_bus.add_event_listener.call_count == 10
+    event_bus.add_event_listener.assert_any_call(
+        "measured_power", ha_ui_manager._publish_measured_power
+    )
     event_bus.add_event_listener.assert_any_call(
         "ev_plug_state", ha_ui_manager.publish_ev_plug_state
     )
+
+
+@pytest.mark.asyncio
+async def test_publish_measured_power(ha_ui_manager, hass):
+    await ha_ui_manager._publish_measured_power(power_w=-1800, sampled_at=123.5)
+    hass.fire_event.assert_awaited_once_with(
+        "v2g_liberty_measured_power", power_w=-1800, sampled_at=123.5
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("driver", "reader"),
+    [(WallboxQuasar1Client, "_modbus_read"), (EVtecBiDiProClient, "_modbus_read_mbrs")],
+)
+async def test_drivers_publish_each_valid_power_sample(driver, reader):
+    charger = driver(Mock(), Mock(), Mock())
+    setattr(charger, reader, AsyncMock(side_effect=[[-1800], [-1800], [99999]]))
+
+    for _ in range(3):
+        await charger._get_and_process_registers([charger._MCE_ACTUAL_POWER])
+
+    samples = [
+        call.kwargs for call in charger.event_bus.emit_event.call_args_list
+        if call.args == ("measured_power",)
+    ]
+    assert [sample["power_w"] for sample in samples] == [-1800, -1800]
+    assert samples[0]["sampled_at"] <= samples[1]["sampled_at"]
 
 
 @pytest.mark.asyncio

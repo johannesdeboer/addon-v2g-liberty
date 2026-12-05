@@ -17,6 +17,7 @@ differ.
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from time import time
 
 from pyee.asyncio import AsyncIOEventEmitter
 
@@ -205,6 +206,12 @@ class UnidirectionalEVSE(AsyncIOEventEmitter, ABC):
         self.event_bus.emit_event(
             "remaining_range_change",
             remaining_range=await self.get_car_remaining_range(),
+        )
+
+    def _report_measured_power(self, power_w: int):
+        """Report a fresh register sample, even if its value is unchanged."""
+        self.event_bus.emit_event(
+            "measured_power", power_w=power_w, sampled_at=time()
         )
 
     async def _handle_charge_power_change(self, new_power):

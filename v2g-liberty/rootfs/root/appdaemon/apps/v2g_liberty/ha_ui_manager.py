@@ -38,6 +38,7 @@ class HAUIManager:
         self.event_bus.add_event_listener(
             "update_charger_info", self._update_charger_info
         )
+        self.event_bus.add_event_listener("measured_power", self._publish_measured_power)
         self.event_bus.add_event_listener("soc_change", self._handle_soc_change)
         self.event_bus.add_event_listener(
             "remaining_range_change", self._handle_remaining_range_change
@@ -93,6 +94,15 @@ class HAUIManager:
                 )
             except Exception:
                 self.__log("Could not publish the EV plug state.", level="WARNING")
+
+    async def _publish_measured_power(self, power_w: int, sampled_at: float):
+        """Forward charger measurements to the Home Assistant Energy integration."""
+        try:
+            await self.hass.fire_event(
+                "v2g_liberty_measured_power", power_w=power_w, sampled_at=sampled_at
+            )
+        except Exception:
+            self.__log("Could not publish measured charger power.", level="WARNING")
 
     async def _handle_charge_power_change(self, new_power: int):
         """Handle changes in the actual charge power."""

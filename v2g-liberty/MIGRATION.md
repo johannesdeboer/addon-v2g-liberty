@@ -10,7 +10,7 @@ administrator-only page in Home Assistant and leaves AppDaemon stopped.
 2. In **Settings → System → Backups**, create a manual backup and select only
    the official **V2G Liberty** app. Save it to the local location on this
    Home Assistant server.
-3. Install **V2G Liberty with LAHEMS2 Schedule Export**. Before its first
+3. Install **V2G Liberty LAHEMS**. Before its first
    normal start, open the fork's **Configuration** tab, enable
    **Backup import mode**, and save. Leave **Start on boot** and **Watchdog**
    off during import.
