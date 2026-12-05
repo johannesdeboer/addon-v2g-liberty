@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, call
+from unittest.mock import AsyncMock, MagicMock, Mock, call
 
 import pytest
 
 from apps.v2g_liberty import constants as c, main_app
 from apps.v2g_liberty.chargers.wallbox_quasar_1 import WallboxQuasar1Client
+from apps.v2g_liberty.grid_connection import net_import
 from apps.v2g_liberty.grid_connection.net_import import NetImport
 
 
@@ -46,6 +47,53 @@ async def test_existing_grid_settings_add_phases_and_require_fresh_samples(monke
     assert await nom.meter(NOW) == (600, NOW)
     states[exports[2]] = reading(200, NOW - timedelta(seconds=31))
     assert await nom.meter(NOW) is None
+
+
+@pytest.mark.asyncio
+async def test_fallback_reads_unchanged_zero_reports_directly_from_home_assistant(monkeypatch):
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "test-token")
+    monkeypatch.delenv("V2G_NOM_GRID_POWER_ENTITY", raising=False)
+    imported, exported = "sensor.grid_import", "sensor.grid_export"
+    monkeypatch.setattr(c, "GRID_CONSUMPTION_ENTITIES", [imported])
+    monkeypatch.setattr(c, "GRID_PRODUCTION_ENTITIES", [exported])
+    now = datetime.now(timezone.utc)
+    old = now - timedelta(minutes=5)
+    zero = reading(0, old)
+    zero["last_reported"] = now.isoformat()
+    responses = {
+        imported: Mock(status=200, json=AsyncMock(return_value=reading(850, now))),
+        exported: Mock(status=200, json=AsyncMock(return_value=zero)),
+    }
+    session = MagicMock()
+    session.__aenter__.return_value = session
+
+    def get(url):
+        request = MagicMock()
+        request.__aenter__.return_value = responses[url.rsplit("/", 1)[-1]]
+        return request
+
+    session.get.side_effect = get
+    open_session = Mock(return_value=session)
+    monkeypatch.setattr(net_import.aiohttp, "ClientSession", open_session)
+    hass = AsyncMock()
+    hass.get_state.side_effect = lambda entity, **kwargs: reading(0, old) if kwargs else None
+    nom = NetImport(hass)
+
+    assert await nom.meter(now) == (850, now)
+    hass.get_state.assert_awaited_once_with(net_import.SENSOR_SETTING)
+    assert open_session.call_args.kwargs["headers"] == {"Authorization": "Bearer test-token"}
+    assert session.get.call_args_list == [
+        call(f"http://supervisor/core/api/states/{imported}"),
+        call(f"http://supervisor/core/api/states/{exported}"),
+    ]
+
+    zero["last_reported"] = old.isoformat()
+    assert await nom.meter(now) is None
+    assert nom.meter_problem == ("Grid power reading older than 30 s", exported)
+
+    responses[exported].status = 404
+    assert await nom.meter(now) is None
+    assert nom.meter_problem == ("Grid power entity not found in Home Assistant", exported)
 
 
 def test_target_accounts_for_vehicle_power_and_waits_for_feedback():
@@ -103,6 +151,15 @@ async def test_nom_uses_existing_charger_and_stops_on_stale_meter_or_mode_exit(m
         call(charge_power=-500, source="NoM"),
         call(charge_power=0, source="NoM"),
     ]
+    assert hass.set_state.await_args.args == ("sensor.v2g_liberty_nom_status",)
+    assert hass.set_state.await_args.kwargs["state"] == "Grid power reading older than 30 s"
+    assert hass.set_state.await_args.kwargs["attributes"]["meter_entity"] == "sensor.grid"
+
+    states["sensor.grid"] = reading(0, now)
+    states["sensor.charger_real_charging_power"] = "0"
+    await tick({})
+    assert hass.set_state.await_args.kwargs["state"] == "Monitoring net import"
+    assert hass.set_state.await_args.kwargs["attributes"]["meter_entity"] is None
 
     states["input_select.charge_mode"] = "Stop"
     v2g.set_next_action = AsyncMock()

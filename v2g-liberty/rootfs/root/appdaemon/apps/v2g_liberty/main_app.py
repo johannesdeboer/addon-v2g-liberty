@@ -1956,6 +1956,7 @@ class V2Gliberty:
             now = get_local_now()
             target = 0
             actual_power = None
+            meter_entity = None
             status = "Waiting for a connected bidirectional charger"
             try:
                 if isinstance(self.evse_client_app, BidirectionalEVSE):
@@ -1975,7 +1976,7 @@ class V2Gliberty:
                         ):
                             meter = await self._nom.meter(now)
                             if meter is None:
-                                status = "Waiting for a fresh grid power reading"
+                                status, meter_entity = self._nom.meter_problem
                             elif not self._nom.has_power_reading(actual_power):
                                 status = "Waiting for measured charger power"
                             elif self._nom.target_w is not None:
@@ -2001,13 +2002,16 @@ class V2Gliberty:
                 ):
                     self._nom.target_w = target
                     self._nom.requested_at = requested_at
-            if status != self._nom.status:
+            if (status, meter_entity) != self._nom.status:
                 await self.hass.set_state(
                     "sensor.v2g_liberty_nom_status",
                     state=status,
-                    attributes={"friendly_name": "V2G Liberty NoM status"},
+                    attributes={
+                        "friendly_name": "V2G Liberty NoM status",
+                        "meter_entity": meter_entity,
+                    },
                 )
-                self._nom.status = status
+                self._nom.status = status, meter_entity
 
     async def __set_charge_power(self, kwargs: dict):
         """Wrapper function for start_charge_with_power on the modbus_evse module.
