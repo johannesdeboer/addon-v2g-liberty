@@ -6,6 +6,7 @@ That file also contains possible changes that the next release might include.
 ## 0.9.1-lahems.1
 
 - Update to V2G Liberty 0.9.1 and apply the built-in fuse guard to NoM.
+- Keep NoM discharge at or above the charger's minimum usable power.
 - Retain the accepted EV schedule export, Energy sensors and backup importer.
 
 ## 0.9.1 2026-12-17

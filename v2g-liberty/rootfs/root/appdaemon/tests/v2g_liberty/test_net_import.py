@@ -131,6 +131,7 @@ async def test_nom_uses_existing_charger_and_stops_on_stale_meter_or_mode_exit(m
     charger = Mock(spec=WallboxQuasar1Client)
     charger.is_car_connected.return_value = True
     charger.try_get_new_soc_in_process = False
+    charger.min_discharge_power_w = WallboxQuasar1Client.CHARGE_POWER_LOWER_LIMIT
     v2g.evse_client_app = charger
     v2g.electric_vehicle = SimpleNamespace(soc=50)
     v2g.has_kicked_off = True
@@ -142,14 +143,18 @@ async def test_nom_uses_existing_charger_and_stops_on_stale_meter_or_mode_exit(m
     )
     await tick({})
     now += timedelta(seconds=5)
+    states["sensor.grid"] = reading(1500, now)
+    await tick({})
+    assert charger.start_charge_with_power.await_count == 1
+    now += timedelta(seconds=5)
     states["sensor.grid"] = reading(1800, now)
     await tick({})
-    states["sensor.charger_real_charging_power"] = "-500"
+    states["sensor.charger_real_charging_power"] = "-1380"
     now += timedelta(seconds=31)
     await tick({})
     assert charger.start_charge_with_power.await_args_list == [
         call(charge_power=0, source="NoM"),
-        call(charge_power=-500, source="NoM"),
+        call(charge_power=-1380, source="NoM"),
         call(charge_power=0, source="NoM"),
     ]
     assert hass.set_state.await_args.args == ("sensor.v2g_liberty_nom_status",)

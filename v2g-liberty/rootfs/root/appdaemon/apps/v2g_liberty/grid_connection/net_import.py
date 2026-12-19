@@ -210,7 +210,7 @@ class NetImport:
             and abs(power) > POWER_TOLERANCE_W
         )
 
-    def target(self, meter, ev_w, max_discharge_w):
+    def target(self, meter, ev_w, max_discharge_w, *, min_discharge_w=0):
         """Return a nonpositive target, allowing increases only after feedback settles."""
         if meter is None or (ev_w := _watts(ev_w, "W")) is None:
             return 0
@@ -219,14 +219,17 @@ class NetImport:
         # Grid exchange already includes the EV. Remove its actual contribution
         # before choosing its next target (positive EV power denotes charging).
         wanted = int(max(0, min(max_discharge_w, grid_w - ev_w - IMPORT_MARGIN_W)))
-        if wanted < MIN_DISCHARGE_W:
+        minimum = max(MIN_DISCHARGE_W, min_discharge_w)
+        if wanted < minimum:
             return 0
         if wanted > previous:
             if self.requested_at is not None and (
                 sampled_at <= self.requested_at or abs(ev_w + previous) > POWER_TOLERANCE_W
             ):
                 return -previous
-            wanted = min(wanted, previous + MAX_INCREASE_W)
+            # Start at a usable setpoint when the charger has a higher minimum
+            # than one ramp step. The fresh grid reading still caps the request.
+            wanted = min(wanted, max(minimum, previous + MAX_INCREASE_W))
         elif previous <= max_discharge_w and previous - wanted < POWER_TOLERANCE_W:
             return -previous
         return -wanted

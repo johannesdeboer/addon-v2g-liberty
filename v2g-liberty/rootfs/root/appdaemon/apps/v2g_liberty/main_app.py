@@ -2136,7 +2136,12 @@ class V2Gliberty:
                                     max_discharge = min(
                                         max_discharge, self.fuse_guard.discharge_limit_w
                                     )
-                                target = self._nom.target(meter, actual_power, max_discharge)
+                                target = self._nom.target(
+                                    meter,
+                                    actual_power,
+                                    max_discharge,
+                                    min_discharge_w=self.evse_client_app.min_discharge_power_w,
+                                )
                                 status = (
                                     f"Discharge requested: {-target} W"
                                     if target < 0 else "Monitoring net import"
