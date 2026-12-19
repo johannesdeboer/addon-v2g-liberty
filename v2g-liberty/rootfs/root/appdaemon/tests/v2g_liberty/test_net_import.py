@@ -133,6 +133,7 @@ async def test_nom_uses_existing_charger_and_stops_on_stale_meter_or_mode_exit(m
     charger.try_get_new_soc_in_process = False
     v2g.evse_client_app = charger
     v2g.electric_vehicle = SimpleNamespace(soc=50)
+    v2g.has_kicked_off = True
     v2g._V2Gliberty__clear_all_soc_chart_lines = AsyncMock()
     await v2g.set_next_action()
     tick = hass.run_every.call_args.args[0]
