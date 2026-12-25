@@ -26,6 +26,7 @@ v2g_liberty_lahems:
     input_number:
     - energy_price_vat
     - energy_price_markup_per_kwh
+    - energy_price_feed_in_payment_per_kwh
     - charger_plus_car_roundtrip_efficiency
     - charger_max_charging_power
     - charger_max_discharging_power
@@ -84,6 +85,9 @@ lovelace:
       require_admin: false
 
 frontend:
+  # Keep these URLs without quotes and ending in .js: the app's start script
+  # appends ?v=<version> to every module URL under /local/v2g_liberty/ that
+  # ends in .js.
   extra_module_url:
     - /local/v2g_liberty/lovelace-card-mod/card-mod.js
     - /local/v2g_liberty/apexcharts-card/apexcharts-card-v2-1-2.js
@@ -123,9 +127,12 @@ input_select:
     options:
       - nl_generic
       - nl_anwb_energie
+      - nl_frank_energie
+      - nl_frank_energie_bonus
       - nl_greenchoice
       - nl_next_energy
       - nl_tibber
+      - nl_zonneplan
       - no_generic
       - gb_octopus_energy
       - au_amber_electric
@@ -214,13 +221,22 @@ input_number:
     icon: mdi:close
 
   energy_price_markup_per_kwh:
-    name: Markup/kWh
+    name: Purchase costs
     min: 0
     max: 200
     step: 0.001
     mode: box
     unit_of_measurement: ct/kWh
     icon: mdi:plus
+
+  energy_price_feed_in_payment_per_kwh:
+    name: Feed-in payment
+    min: -10
+    max: 10
+    step: 0.001
+    mode: box
+    unit_of_measurement: ct/kWh
+    icon: mdi:plus-minus-variant
 
   charger_plus_car_roundtrip_efficiency:
     name: Charging efficiency (round-trip)
@@ -321,6 +337,15 @@ template:
         availability: "{{ false }}"
         state: "{{ false }}"
 
+      - default_entity_id: binary_sensor.v2g_liberty_fuse_guard_meter_stale
+        unique_id: v2g_liberty_lahems_fuse_guard_meter_stale
+        name: Fuse guard meter stale
+        device_class: problem
+        availability: >
+          {{ is_number(states('sensor.fuse_guard_limit')) and
+             state_attr('sensor.fuse_guard_limit', 'meter_stale') is boolean }}
+        state: "{{ state_attr('sensor.fuse_guard_limit', 'meter_stale') == true }}"
+
   # AppDaemon publishes values to these registered entities after startup.
   - sensor:
       # Written by the fuse guard: the most the charger may charge with right
@@ -333,6 +358,17 @@ template:
         unit_of_measurement: W
         state: "{{ None }}"
         icon: mdi:fuse
+
+      - default_entity_id: sensor.v2g_liberty_fuse_guard_discharge_limit
+        unique_id: v2g_liberty_lahems_fuse_guard_discharge_limit
+        name: Fuse guard discharge limit
+        device_class: power
+        unit_of_measurement: W
+        icon: mdi:fuse
+        availability: >
+          {{ is_number(states('sensor.fuse_guard_limit')) and
+             is_number(state_attr('sensor.fuse_guard_limit', 'discharge_limit_w')) }}
+        state: "{{ state_attr('sensor.fuse_guard_limit', 'discharge_limit_w') }}"
 
       # Written by the reaction engine, in shadow: the power the reaction
       # rules FlexMeasures served with the schedule would set right now,

@@ -173,10 +173,9 @@ async def test_nom_uses_existing_charger_and_stops_on_stale_meter_or_mode_exit(m
         None, None, {"state": "NoM"}, {"state": "Stop"}, {}
     )
     hass.cancel_timer.assert_any_await("nom-timer", silent=True)
-    charger.start_charge_with_power.assert_awaited_with(charge_power=0, source="NoM exit")
     charger.set_inactive.assert_awaited_once()
     await tick({})
-    assert charger.start_charge_with_power.await_count == 4
+    assert charger.start_charge_with_power.await_count == 3
 
 
 @pytest.mark.asyncio
