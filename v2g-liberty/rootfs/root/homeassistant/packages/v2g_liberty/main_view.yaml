@@ -1088,8 +1088,8 @@
       layout_options:
         grid_columns: full
       content: >-
-        Version <b>{{ state_attr("update.v2g_liberty_update",
-        "installed_version") }}</b><br/>
+        {% set version = state_attr("sensor.last_reboot_at", "installed_version") %}
+        Version <b>{{ version or "Unknown" }}</b><br/>
         <span>Alive since {{states("sensor.last_reboot_at")}}</span>
       card_mod:
         style:

@@ -4,6 +4,7 @@ import asyncio
 import enum
 from itertools import accumulate
 import math
+import os
 from typing import List, Optional
 from datetime import datetime, timedelta, timezone
 import isodate
@@ -315,6 +316,7 @@ class V2Gliberty:
         await self.hass.set_state(
             entity_id="sensor.last_reboot_at",
             state=get_local_now().strftime(c.DATE_TIME_FORMAT),
+            attributes={"installed_version": os.getenv("V2G_LIBERTY_VERSION")},
         )
 
         # The settings savers in v2g_globals kick off without naming a source.
@@ -804,8 +806,10 @@ class V2Gliberty:
         return them, for write_versions_to_fm. Two local reads, so the line
         comes early in the log, where support looks for it."""
         try:
-            v2g_version = await self.hass.get_state(
-                "update.v2g_liberty_update", attribute="installed_version"
+            v2g_version = os.getenv("V2G_LIBERTY_VERSION") or (
+                await self.hass.get_state(
+                    "update.v2g_liberty_update", attribute="installed_version"
+                )
             )
             if v2g_version is None:
                 self.__log(
