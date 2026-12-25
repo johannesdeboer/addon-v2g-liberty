@@ -28,6 +28,11 @@
 
 # What's changed?
 
+## 0.9.2-lahems.2
+
+- Load the LAHEMS dashboard from dedicated files and keep its existing URL.
+- Show the running add-on version in the dashboard footer and startup log.
+
 ## 0.9.2-lahems.1
 
 - Update to V2G Liberty 0.9.2, including separate Dutch buy/sell prices and house and solar forecasts in the schedule.

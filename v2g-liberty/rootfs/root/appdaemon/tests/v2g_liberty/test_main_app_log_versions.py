@@ -42,6 +42,15 @@ class TestLogVersions:
 
         assert await v2g.log_versions() == ("unknown", "unknown")
 
+    @pytest.mark.asyncio
+    async def test_prefers_the_running_add_on_version(self, v2g, monkeypatch):
+        monkeypatch.setenv("V2G_LIBERTY_VERSION", "0.9.2-lahems.2")
+
+        assert await v2g.log_versions() == ("0.9.2-lahems.2", "2026.5.0")
+        v2g.hass.get_state.assert_awaited_once_with(
+            "update.home_assistant_core_update", attribute="installed_version"
+        )
+
 
 class TestWriteVersionsToFm:
     @pytest.mark.asyncio
