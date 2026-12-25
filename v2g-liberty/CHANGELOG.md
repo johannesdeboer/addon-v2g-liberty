@@ -30,7 +30,6 @@
 
 ## 0.9.2-lahems.2
 
-- Load the LAHEMS dashboard from dedicated files and keep its existing URL.
 - Show the running add-on version in the dashboard footer and startup log.
 
 ## 0.9.2-lahems.1
