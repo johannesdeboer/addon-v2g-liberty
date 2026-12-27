@@ -13,7 +13,7 @@
   "devDependencies": {
     "@parcel/transformer-inline-string": "^2.8.3",
     "@types/node-polyglot": "^2.5.0",
-    "parcel": "^2.8.3"
+    "parcel": "^2.16.4"
   },
   "dependencies": {
     "@mdi/js": "^7.4.47",
